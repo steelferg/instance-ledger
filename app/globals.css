@@ -10,8 +10,8 @@ button.danger{background:transparent;border:1px solid var(--stop);color:var(--st
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .grade{display:grid;grid-template-columns:1fr auto;gap:4px 16px;padding:10px 0;border-bottom:1px solid var(--line)}
 .grade b{font-size:1.05rem}.grade .val{font-weight:700;text-align:right}
-details{grid-column:1/-1}summary{cursor:pointer;color:var(--accent);font-size:.9rem}
-table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left}
+details{grid-column:1/-1;overflow-x:auto;max-width:100%}summary{cursor:pointer;color:var(--accent);font-size:.9rem}
+table{width:100%;min-width:560px;border-collapse:collapse;font-size:.85rem}td,th{padding:4px 6px;white-space:nowrap;border-bottom:1px solid var(--line);text-align:left}
 .flag{border-left:4px solid var(--note);padding:8px 12px;margin:8px 0;background:#ffffff08}
 .flag.STOP{border-color:var(--stop)}.flag.CAUTION{border-color:var(--caution)}
 label{display:block;margin:12px 0 4px;font-weight:600}input,textarea{width:100%;background:#0d1117;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px}
