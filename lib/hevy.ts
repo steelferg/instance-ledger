@@ -23,16 +23,26 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
 export const exchangeCode = (code: string, origin?: string) => tokenRequest({ grant_type: "authorization_code", code, redirect_uri: hevyConfig(origin).redirectUri });
 export const refreshTokens = (refreshToken: string) => tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken });
 
-/** Returns a valid access token, refreshing (single-use rotation) when near expiry and persisting the new pair. */
+const refreshInFlight = new WeakMap<SessionData, Promise<string>>();
+/** Returns a valid access token, refreshing (single-use rotation) when near expiry and persisting the new pair.
+ *  Concurrent callers share one refresh: Hevy refresh tokens are single-use, so parallel refreshes invalidate each other. */
 export async function validAccessToken(session: SessionData): Promise<string> {
   if (!session.accessToken) throw new Error("Not connected to Hevy");
   if (session.expiresAt && Date.now() < session.expiresAt - 60_000) return session.accessToken;
   if (!session.refreshToken) throw new Error("Session expired; reconnect Hevy");
-  const t = await refreshTokens(session.refreshToken);
-  session.accessToken = t.access_token; session.refreshToken = t.refresh_token;
-  session.expiresAt = Date.now() + t.expires_in * 1000;
-  await setSession(session); // save rotated refresh token before using the new access token
-  return session.accessToken;
+  let pending = refreshInFlight.get(session);
+  if (!pending) {
+    pending = (async () => {
+      const t = await refreshTokens(session.refreshToken!);
+      session.accessToken = t.access_token; session.refreshToken = t.refresh_token;
+      session.expiresAt = Date.now() + t.expires_in * 1000;
+      await setSession(session); // save rotated refresh token before using the new access token
+      return session.accessToken;
+    })();
+    refreshInFlight.set(session, pending);
+    pending.finally(() => refreshInFlight.delete(session)).catch(() => {});
+  }
+  return pending;
 }
 async function apiGet<T>(session: SessionData, path: string): Promise<T> {
   const token = await validAccessToken(session);
