@@ -6,9 +6,10 @@ const API = "https://api.hevyapp.com/v1";
 export const AUTHORIZE_URL = "https://hevy.com/oauth/authorize";
 export const TOKEN_URL = "https://hevy.com/api/token";
 
-export function hevyConfig() {
+export function hevyConfig(origin?: string) {
   const clientId = process.env.HEVY_CLIENT_ID, clientSecret = process.env.HEVY_CLIENT_SECRET;
-  const redirectUri = process.env.HEVY_REDIRECT_URI || "http://localhost:3000/oauth/callback";
+  const base = process.env.APP_URL || origin || "http://localhost:3000";
+  const redirectUri = process.env.HEVY_REDIRECT_URI || `${base.replace(/\/$/, "")}/oauth/callback`;
   if (!clientId || !clientSecret) throw new Error("HEVY_CLIENT_ID / HEVY_CLIENT_SECRET env vars are required");
   return { clientId, clientSecret, redirectUri };
 }
@@ -19,7 +20,7 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
   if (!res.ok) throw new Error(`Hevy token exchange failed (${res.status})`);
   return res.json();
 }
-export const exchangeCode = (code: string) => tokenRequest({ grant_type: "authorization_code", code });
+export const exchangeCode = (code: string, origin?: string) => tokenRequest({ grant_type: "authorization_code", code, redirect_uri: hevyConfig(origin).redirectUri });
 export const refreshTokens = (refreshToken: string) => tokenRequest({ grant_type: "refresh_token", refresh_token: refreshToken });
 
 /** Returns a valid access token, refreshing (single-use rotation) when near expiry and persisting the new pair. */

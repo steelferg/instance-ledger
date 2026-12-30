@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   const code = params.get("code");
   if (!code) return NextResponse.redirect(new URL("/?error=nocode", base));
   try {
-    const t = await exchangeCode(code);
+    const t = await exchangeCode(code, req.nextUrl.origin);
     const session = await getSession();
     session.accessToken = t.access_token; session.refreshToken = t.refresh_token;
     session.expiresAt = Date.now() + t.expires_in * 1000;
