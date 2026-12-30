@@ -1,4 +1,4 @@
-import type { ConstraintProfile, EvidenceSet, ExerciseTemplate, Flag, GradeLine, HevyWorkout, SessionGrade } from "./types";
+import type { ConstraintProfile, EvidenceSet, ExerciseTemplate, Flag, GradeLine, HevyExercise, HevyWorkout, SessionGrade, SessionKind } from "./types";
 export const KG_TO_LBS = 2.2046226218;
 export const kgToLbs = (kg: number) => kg * KG_TO_LBS;
 export const lbsToKg = (lbs: number) => lbs / KG_TO_LBS;
@@ -8,19 +8,75 @@ export function evidenceSets(w: HevyWorkout): EvidenceSet[] {
   const out: EvidenceSet[] = [];
   for (const ex of w.exercises ?? []) (ex.sets ?? []).forEach((s, i) => {
     const weightLbs = s.weight_kg == null ? null : round(kgToLbs(s.weight_kg), 1);
-    out.push({ exercise: ex.title ?? ex.exercise_template_id, setIndex: (s.index ?? i) + 1, type: s.type ?? "normal", weightLbs, reps: s.reps ?? null, rpe: s.rpe ?? null, volumeLbs: weightLbs != null && s.reps ? round(weightLbs * s.reps) : 0 });
+    out.push({ exercise: ex.title ?? ex.exercise_template_id, setIndex: (s.index ?? i) + 1, type: s.type ?? "normal", weightLbs, reps: s.reps ?? null, rpe: s.rpe ?? null, volumeLbs: weightLbs != null && s.reps ? round(weightLbs * s.reps) : 0, distanceMiles: s.distance_meters ? round(s.distance_meters / 1609.344, 3) : null, durationSeconds: s.duration_seconds ?? null });
   });
   return out;
 }
 const working = (sets: EvidenceSet[]) => sets.filter(s => s.type !== "warmup");
 
+const CARDIO_TITLE = /\b(walk|walking|run|running|jog|jogging|hike|hiking|cycling|bike|biking|elliptical|stair|stairs|swim|swimming|treadmill|cardio)\b/i;
+export function isCardioExercise(ex: HevyExercise, template?: ExerciseTemplate): boolean {
+  if ((template?.type ?? "").toLowerCase() === "cardio") return true;
+  const title = ex.title ?? template?.title ?? "";
+  const sets = ex.sets ?? [];
+  // Distance is a cardio stamp. Duration alone is not: timed holds are lifting.
+  if (sets.some(s => (s.distance_meters ?? 0) > 0)) return true;
+  return CARDIO_TITLE.test(title) && !sets.some(s => (s.weight_kg ?? 0) > 0 && (s.reps ?? 0) > 0);
+}
+/** Walks/cardio are not failed lifting sessions. Classify before grading so a
+ *  dog walk never gets 0 lbs volume, a fake idle tail, or lifting consistency. */
+export function classifySession(w: HevyWorkout, templates: Map<string, ExerciseTemplate> = new Map()): SessionKind {
+  const work = working(evidenceSets(w));
+  const hasWeighted = work.some(s => s.volumeLbs > 0);
+  const hasCardio = (w.exercises ?? []).some(ex => isCardioExercise(ex, templates.get(ex.exercise_template_id)))
+    || (!hasWeighted && CARDIO_TITLE.test(w.title ?? ""));
+  if (hasWeighted && hasCardio) return "mixed";
+  if (hasCardio) return "cardio";
+  return "lifting";
+}
+const cardioSets = (w: HevyWorkout, templates: Map<string, ExerciseTemplate>) => {
+  const titles = new Set((w.exercises ?? []).filter(ex => isCardioExercise(ex, templates.get(ex.exercise_template_id))).map(ex => ex.title ?? ex.exercise_template_id));
+  return working(evidenceSets(w)).filter(s => titles.has(s.exercise));
+};
+
+
 export function gradeSession(w: HevyWorkout, templates: Map<string, ExerciseTemplate>, history: HevyWorkout[] = []): SessionGrade {
   const all = evidenceSets(w); const work = working(all);
   const durationMin = Math.max(0, (Date.parse(w.end_time) - Date.parse(w.start_time)) / 60000);
   const volume = work.reduce((a, s) => a + s.volumeLbs, 0);
+  const kind = classifySession(w, templates);
+  const cSets = cardioSets(w, templates);
+  const distanceMiles = round(cSets.reduce((a, s) => a + (s.distanceMiles ?? 0), 0), 2);
+  const t0 = Date.parse(w.start_time);
+  const inWindow = history.filter(h => { const d = Date.parse(h.start_time); return d <= t0 && d >= t0 - 28 * 864e5; });
+  const liftCount = inWindow.filter(h => classifySession(h, templates) !== "cardio").length;
+  const cardioCount = inWindow.filter(h => classifySession(h, templates) !== "lifting").length;
   const lines: GradeLine[] = [];
+  if (kind === "cardio") {
+    const evidence = cSets.length ? cSets : work;
+    lines.push({ key: "session-type", label: "Session type", value: "Cardio / walk", note: "Graded on time and distance — not lifting volume, density, muscle split, or idle tail.", evidence });
+    lines.push({ key: "duration", label: "Duration", value: `${round(durationMin)} min`, note: "Logged start to end.", evidence });
+    lines.push({ key: "distance", label: "Distance", value: distanceMiles ? `${distanceMiles.toFixed(2)} mi` : "—", note: distanceMiles ? "Summed from Hevy distance stamps, converted to miles." : "Hevy stamped no distance for this session.", evidence });
+    if (distanceMiles && durationMin) lines.push({ key: "pace", label: "Pace", value: `${round(durationMin / distanceMiles, 1)} min/mi`, note: "Logged duration over stamped distance; stops are inside that number.", evidence });
+    lines.push({ key: "consistency", label: "Consistency", value: history.length ? `${cardioCount} cardio / 28 days` : "—", note: history.length ? `Cardio counted separately from lifting (${liftCount} lifting / 28 days).` : "Sync history to grade consistency.", evidence: [] });
+    const priors = history.filter(h => h.id !== w.id && h.title === w.title && Date.parse(h.start_time) < t0).sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time)).slice(0, 3);
+    let trendVal = "—"; let trendNote = "Not enough same-title cardio history.";
+    if (priors.length >= 2) {
+      const priorDist = priors.map(h => cardioSets(h, templates).reduce((a, s) => a + (s.distanceMiles ?? 0), 0));
+      const useDist = distanceMiles > 0 && priorDist.every(d => d > 0);
+      const cur = useDist ? distanceMiles : durationMin;
+      const vals = useDist ? priorDist : priors.map(h => Math.max(0, (Date.parse(h.end_time) - Date.parse(h.start_time)) / 60000));
+      const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const pct = avg ? ((cur - avg) / avg) * 100 : 0;
+      trendVal = `${pct >= 0 ? "+" : ""}${round(pct, 1)}% vs prior ${priors.length}`;
+      trendNote = `${useDist ? "Distance" : "Duration"} against recent same-title sessions. Conditions first — route, stops, and weather are not in Hevy.`;
+    }
+    lines.push({ key: "cardio-trend", label: "Cardio trend", value: trendVal, note: trendNote, evidence });
+    return { workoutId: w.id, title: w.title, date: w.start_time, durationMin: round(durationMin), kind, lines, flags: [], totalVolumeLbs: 0, workingSets: work.length, distanceMiles };
+  }
   lines.push({ key: "volume", label: "Volume", value: `${Math.round(volume).toLocaleString()} lbs`, note: `${work.length} working sets. Warmups excluded.`, evidence: work });
   lines.push({ key: "density", label: "Density", value: durationMin ? `${Math.round(volume / durationMin).toLocaleString()} lbs/min` : "—", note: durationMin ? `Over ${round(durationMin)} min logged duration.` : "No usable duration stamped.", evidence: work });
+  if (kind === "mixed") lines.push({ key: "cardio", label: "Cardio portion", value: distanceMiles ? `${distanceMiles.toFixed(2)} mi` : `${cSets.length} cardio set(s)`, note: "Cardio stamped inside a lifting session; kept out of volume and muscle split.", evidence: cSets });
   // RPE creep: per exercise first vs last working set with RPE
   const creepEvidence: EvidenceSet[] = []; let creepNote = "No exercise has two RPE-stamped working sets."; let creepVal = "—";
   const byEx = new Map<string, EvidenceSet[]>();
@@ -46,9 +102,8 @@ export function gradeSession(w: HevyWorkout, templates: Map<string, ExerciseTemp
   const allowance = work.length * 3; const tail = Math.max(0, durationMin - allowance);
   lines.push({ key: "idle-tail", label: "Idle tail (est.)", value: `${round(tail)} min`, note: `Logged duration minus a 3 min/working-set allowance (${round(durationMin)} − ${allowance}). Estimate only — Hevy stamps no per-set times.`, evidence: work });
   // Consistency: sessions in prior 28 days including this
-  const t = Date.parse(w.start_time);
-  const recent = history.filter(h => { const d = Date.parse(h.start_time); return d <= t && d >= t - 28 * 864e5; });
-  lines.push({ key: "consistency", label: "Consistency", value: history.length ? `${recent.length} sessions / 28 days` : "—", note: history.length ? "Counted from synced history up to this session." : "Sync history to grade consistency.", evidence: [] });
+  const t = t0;
+  lines.push({ key: "consistency", label: "Consistency", value: history.length ? `${liftCount} lifting / 28 days` : "—", note: history.length ? `Lifting counted separately from cardio (${cardioCount} cardio / 28 days).` : "Sync history to grade consistency.", evidence: [] });
   // Plateau: same-title prior sessions volume trend
   const priors = history.filter(h => h.id !== w.id && h.title === w.title && Date.parse(h.start_time) < t).sort((a, b) => Date.parse(b.start_time) - Date.parse(a.start_time)).slice(0, 3);
   let plateau = "Not enough same-title history."; let pVal = "—";
@@ -60,7 +115,7 @@ export function gradeSession(w: HevyWorkout, templates: Map<string, ExerciseTemp
     plateau = Math.abs(pct) < 3 ? "Flat against recent same-title sessions — plateau signal, not a verdict." : pct > 0 ? "Above recent same-title average." : "Below recent same-title average. Check conditions before concluding.";
   }
   lines.push({ key: "plateau", label: "Plateau signal", value: pVal, note: plateau, evidence: work });
-  return { workoutId: w.id, title: w.title, date: w.start_time, durationMin: round(durationMin), lines, flags: [], totalVolumeLbs: Math.round(volume), workingSets: work.length };
+  return { workoutId: w.id, title: w.title, date: w.start_time, durationMin: round(durationMin), kind, lines, flags: [], totalVolumeLbs: Math.round(volume), workingSets: work.length, distanceMiles };
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();

@@ -70,3 +70,30 @@ describe("webhook", () => {
     expect(markSeen("k1")).toBe(true); expect(markSeen("k1")).toBe(false);
   });
 });
+
+describe("walks / cardio", () => {
+  const walk = demoWorkouts.find(w => w.title === "Walking Silvia")!;
+  it("grades a walk on time/distance/pace, never as 0-lb lifting", () => {
+    const g = gradeSession(walk, map, demoWorkouts);
+    expect(g.kind).toBe("cardio");
+    expect(g.distanceMiles).toBeCloseTo(1.19, 2);
+    expect(g.lines.map(l => l.key)).toEqual(expect.arrayContaining(["duration", "distance", "pace", "consistency"]));
+    expect(g.lines.some(l => ["volume", "density", "muscle-split", "idle-tail"].includes(l.key))).toBe(false);
+    expect(g.lines.find(l => l.key === "consistency")!.value).toContain("cardio / 28 days");
+    expect(g.lines.find(l => l.key === "consistency")!.note).toContain("lifting");
+  });
+  it("keeps lifting consistency free of walks", () => {
+    const g = gradeSession(demoWorkouts[0], map, demoWorkouts);
+    expect(g.kind).toBe("lifting");
+    // 4 lifting demo sessions in 28 days; the 2 walks count only as cardio.
+    expect(g.lines.find(l => l.key === "consistency")!.value).toBe("4 lifting / 28 days");
+    expect(g.lines.find(l => l.key === "consistency")!.note).toContain("2 cardio");
+  });
+  it("proposal drafts exclude cardio exercises from a mixed session", () => {
+    const mixed = structuredClone(demoWorkouts[0]);
+    mixed.exercises.push(structuredClone(walk.exercises[0]));
+    expect(gradeSession(mixed, map, demoWorkouts).kind).toBe("mixed");
+    const p = draftProposal(mixed, defaultProfile);
+    expect(p.exercises.some(e => e.title === "Walking")).toBe(false);
+  });
+});

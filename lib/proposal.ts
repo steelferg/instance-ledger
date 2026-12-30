@@ -1,5 +1,5 @@
 import type { ConstraintProfile, HevyWorkout } from "./types";
-import { lbsToKg } from "./grader";
+import { isCardioExercise, lbsToKg } from "./grader";
 export interface ProposalExercise { title: string; exercise_template_id: string; rest_seconds: number; notes: string; sets: { type: string; weight_kg: number | null; reps: number | null; rep_range: { start: number; end: number } | null }[] }
 export interface Proposal { title: string; reasoning: string[]; exercises: ProposalExercise[] }
 /** Draft next session from the latest workout: hold loads, cap effort at profile max, rest floor applied. Nothing writes without approval. */
@@ -11,7 +11,7 @@ export function draftProposal(latest: HevyWorkout, profile: ConstraintProfile): 
   ];
   if (profile.soloRule) reasoning.push("Solo rule on: no set that needs a spotter to finish safely.");
   if (profile.valsalvaCaution) reasoning.push("Valsalva caution on: exhale through the hard part; stop and reassess on any symptom on your stop list.");
-  const exercises = (latest.exercises ?? []).map(ex => ({
+  const exercises = (latest.exercises ?? []).filter(ex => !isCardioExercise(ex)).map(ex => ({
     title: ex.title ?? ex.exercise_template_id,
     exercise_template_id: ex.exercise_template_id,
     rest_seconds: Math.max(profile.restFloorSeconds, ex.rest_seconds ?? 0),

@@ -14,7 +14,8 @@ export const defaultProfile: ConstraintProfile = {
   symptomStopRules: ["Chest pain or pressure", "Dizziness or near-faint", "Sharp groin/abdominal pain or a bulge that will not reduce", "Unusual shortness of breath"],
   equipmentLimitLbs: 64, soloRule: true, clinicianSet: false,
 };
-export interface EvidenceSet { exercise: string; setIndex: number; type: string; weightLbs: number | null; reps: number | null; rpe: number | null; volumeLbs: number }
+export interface EvidenceSet { exercise: string; setIndex: number; type: string; weightLbs: number | null; reps: number | null; rpe: number | null; volumeLbs: number; distanceMiles: number | null; durationSeconds: number | null }
+export type SessionKind = "lifting" | "cardio" | "mixed";
 export interface GradeLine { key: string; label: string; value: string; note: string; evidence: EvidenceSet[] }
 export interface Flag { level: "STOP" | "CAUTION" | "NOTE"; rule: string; detail: string; evidence: EvidenceSet[] }
-export interface SessionGrade { workoutId: string; title: string; date: string; durationMin: number; lines: GradeLine[]; flags: Flag[]; totalVolumeLbs: number; workingSets: number }
+export interface SessionGrade { workoutId: string; title: string; date: string; durationMin: number; kind: SessionKind; lines: GradeLine[]; flags: Flag[]; totalVolumeLbs: number; workingSets: number; distanceMiles: number }

@@ -7,8 +7,8 @@ const flagColor: Record<string, string> = { STOP: "#f85149", CAUTION: "#d29922",
 function Evidence({ sets }: { sets: Any[] }) {
   if (!sets?.length) return null;
   return <details><summary>Evidence ({sets.length} sets)</summary>
-    <table><thead><tr><th>Exercise</th><th>Set</th><th>Type</th><th>Weight</th><th>Reps</th><th>RPE</th><th>Volume</th></tr></thead>
-    <tbody>{sets.map((s, i) => <tr key={i}><td>{s.exercise}</td><td>{s.setIndex}</td><td>{s.type}</td><td>{s.weightLbs ?? "—"} lbs</td><td>{s.reps ?? "—"}</td><td>{s.rpe ?? "—"}</td><td>{s.volumeLbs} lbs</td></tr>)}</tbody></table></details>;
+    <table><thead><tr><th>Exercise</th><th>Set</th><th>Type</th><th>Weight</th><th>Reps</th><th>RPE</th><th>Volume</th><th>Distance</th></tr></thead>
+    <tbody>{sets.map((s, i) => <tr key={i}><td>{s.exercise}</td><td>{s.setIndex}</td><td>{s.type}</td><td>{s.weightLbs ?? "—"} lbs</td><td>{s.reps ?? "—"}</td><td>{s.rpe ?? "—"}</td><td>{s.volumeLbs} lbs</td><td>{s.distanceMiles ? `${s.distanceMiles.toFixed(2)} mi` : "—"}</td></tr>)}</tbody></table></details>;
 }
 
 export default function Dashboard() {
@@ -36,13 +36,13 @@ export default function Dashboard() {
     {msg && <p>{msg}</p>}
     {!state.connected && !state.demo && <div className="card">
       <h2>For judges, in 30 seconds</h2>
-      <p>Connect your Hevy account and Instance Ledger grades your recent sessions — volume, density, RPE creep, muscle split, idle tail, consistency, plateau signal — with every line expandable to the exact sets behind it. Set a Personal Constraint Profile and sessions are flagged against <em>your stated limits</em>: STOP / CAUTION / NOTE. It never claims a session was medically safe. Next-session proposals write back to Hevy only after you approve them. Empty account? Use the demo ledger, clearly badged.</p>
+      <p>Connect your Hevy account and Instance Ledger grades your recent sessions — lifting on volume, density, RPE creep, muscle split, idle tail, consistency and plateau signal; walks/cardio on time, distance and pace, counted separately — with every line expandable to the exact sets behind it. Set a Personal Constraint Profile and sessions are flagged against <em>your stated limits</em>: STOP / CAUTION / NOTE. It never claims a session was medically safe. Next-session proposals write back to Hevy only after you approve them. Empty account? Use the demo ledger, clearly badged.</p>
       <p className="muted">Scopes: read-workout, modify-routine (approval-gated write-back only), read-exercise. No modify-workout — we grade history, we don’t rewrite it.</p>
     </div>}
 
     {state.grades?.map((g: Any) => <section className="card" key={g.workoutId}>
       <h2 style={{ marginTop: 0 }}>{g.title} {state.demo && <span className="badge">DEMO</span>}</h2>
-      <p className="muted">{new Date(g.date).toLocaleString()} · {g.durationMin} min · {g.workingSets} working sets · {g.totalVolumeLbs.toLocaleString()} lbs</p>
+      <p className="muted">{new Date(g.date).toLocaleString()} · {g.kind} · {g.durationMin} min{g.kind === "cardio" ? (g.distanceMiles ? ` · ${g.distanceMiles.toFixed(2)} mi` : "") : ` · ${g.workingSets} working sets · ${g.totalVolumeLbs.toLocaleString()} lbs`}</p>
       {g.lines.map((l: Any) => <div className="grade" key={l.key}>
         <div><b>{l.label}</b><div className="muted">{l.note}</div></div><div className="val">{l.value}</div>
         <Evidence sets={l.evidence} />

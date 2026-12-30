@@ -2,7 +2,7 @@
 
 A Hevy companion for lifters whose bodies set the rules. **Measure. Stamp conditions. Grade. Adjust.**
 
-Instance Ledger grades your Hevy sessions — volume (lbs), density, RPE creep, muscle split, idle tail, consistency, plateau signal — with every line expandable to the exact sets behind it. Personal Constraint Profiles (hernia-aware, heart-condition-aware, or your own limits) flag sessions STOP / CAUTION / NOTE against *your stated limits*. It never claims a session was medically safe. Next-session proposals write back to Hevy only after explicit approval. Consistency over maxing out; no cheerleading, no black-box score.
+Instance Ledger grades your Hevy sessions — lifting on volume (lbs), density, RPE creep, muscle split, idle tail, consistency and plateau signal; walks/cardio on duration, distance (mi) and pace, with consistency counted separately so a dog walk never reads as a 0-lb lifting session — with every line expandable to the exact sets behind it. Next-session proposals draft from your latest lifting session, never from a walk. Personal Constraint Profiles (hernia-aware, heart-condition-aware, or your own limits) flag sessions STOP / CAUTION / NOTE against *your stated limits*. It never claims a session was medically safe. Next-session proposals write back to Hevy only after explicit approval. Consistency over maxing out; no cheerleading, no black-box score.
 
 Built for **Hevy Labs** (Best Niche Solution). Not sponsored or endorsed by Hevy.
 
